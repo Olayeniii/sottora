@@ -16,3 +16,11 @@ Agent: Nexus CLI v0.12.9, Codex harness routed through Nexus Auto (providers res
 Did: added five tests to `apps/server/test/server.test.ts`: deep lane returns items and meta with served model and latency; deep rejects an invalid body (400); deep returns empty items with meta when model output is unreadable; deep returns 503 when the Nexus client throws; summary merge re-adds a live promise the summary output missed entirely.
 Commits: "Add deep-lane and promise-merge tests" (this entry).
 Notes: verified after the session: `pnpm test` 11/11 pass, `pnpm typecheck` clean (server and web). Only the test file changed in the session; no production source, dependencies, or env files touched.
+
+## 2026-12-17 — live Nexus proof and real sample replay (Ifeolayeni)
+
+Agent: production Nexus client on model "auto", key exported from the signed-in Nexus CLI into the server .env (gitignored).
+Did: `pnpm prove:nexus` PASS (served glm-5p3, 1979 ms, open-weight only, valid coach JSON, real card printed). `pnpm replay:sample` with no mock: 36 model calls served by deepseek-v4p1-flash-1214-ultrafast, glm-5p3-flash and glm-5p3; coach cards, 3+ promises and reference numbers SKY-118/SKY-48213 captured; summary returned ("Full $240 refund agreed within 7 working days; confirmation email today.").
+Fixes from the live run: runtime fetch now uses the platform fetch (proxy-aware); lane token budgets raised (reasoning models returned empty content when starved); coach lane runs with reasoning off (median 1932 ms to about 1196 ms from this VM); card schema length caps relaxed.
+Commits: "Prove Nexus live and tune lane budgets".
+Notes: coach median from this sandbox VM is about 1196 ms, above the 1000 ms acceptance bar; the bar stays, and the deployed host (direct egress) is where it gets measured for the README.

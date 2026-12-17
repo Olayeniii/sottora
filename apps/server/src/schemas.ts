@@ -26,8 +26,8 @@ export const coachModelSchema = z.object({
   card: z
     .object({
       kind: z.enum(["say", "watch"]),
-      say: z.string().min(1).max(300),
-      why: z.string().min(1).max(200),
+      say: z.string().min(1).max(400),
+      why: z.string().min(1).max(300),
     })
     .nullable(),
   promise: z

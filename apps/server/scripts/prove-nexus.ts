@@ -32,6 +32,7 @@ console.log(`open-weight only: ${CLOSED_MODEL.test(result.meta.model) ? "FAIL (c
 
 const parsed = parseModelJson(coachModelSchema, result.text);
 console.log(`coach JSON valid: ${parsed ? "PASS" : "FAIL"}`);
+if (!parsed) console.log(`raw model text (first 800 chars):\n${result.text.slice(0, 800)}`);
 if (parsed?.card) console.log(`card: "${parsed.card.say}" (${parsed.card.why})`);
 
 if (CLOSED_MODEL.test(result.meta.model) || !parsed) process.exit(1);

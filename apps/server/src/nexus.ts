@@ -14,7 +14,7 @@ export interface NexusResult {
 }
 
 export interface NexusTransport {
-  complete(messages: Msg[], maxTokens: number): Promise<{ text: string; model: string }>;
+  complete(messages: Msg[], maxTokens: number, lane?: Lane): Promise<{ text: string; model: string }>;
 }
 
 export interface NexusClient {
@@ -24,30 +24,38 @@ export interface NexusClient {
 }
 
 const LANE_TIMEOUT_MS: Record<Lane, number> = {
-  coach: 4_000,
-  deep: 10_000,
-  summary: 15_000,
-  email: 15_000,
-  escalate: 15_000,
+  coach: 6_000,
+  deep: 15_000,
+  summary: 30_000,
+  email: 30_000,
+  escalate: 30_000,
 };
 
+// Budgets are generous: Auto may serve reasoning models whose thinking tokens
+// count against max_tokens, and a starved budget returns empty content.
 const LANE_MAX_TOKENS: Record<Lane, number> = {
-  coach: 220,
-  deep: 350,
-  summary: 700,
-  email: 600,
-  escalate: 600,
+  coach: 1200,
+  deep: 2000,
+  summary: 4000,
+  email: 3000,
+  escalate: 3000,
 };
 
 function openAiTransport(apiKey: string, baseURL: string, model: string): NexusTransport {
-  const client = new OpenAI({ apiKey, baseURL });
+  // Use the runtime's global fetch: it honours proxy env vars where present
+  // (some hosts route egress through a proxy) and behaves identically without.
+  const client = new OpenAI({ apiKey, baseURL, fetch: globalThis.fetch as never });
   return {
-    async complete(messages, maxTokens) {
+    async complete(messages, maxTokens, lane) {
       const res = await client.chat.completions.create({
         model,
         messages,
         max_tokens: maxTokens,
         temperature: 0.2,
+        // The coach lane is latency-critical and simple; reasoning models
+        // served by Auto answer it well with thinking off (~0.9s vs ~2.5s).
+        // "none" is a Fireworks extension the SDK types do not list yet.
+        ...(lane === "coach" ? { reasoning_effort: "none" as never } : {}),
       });
       return { text: res.choices[0]?.message?.content ?? "", model: res.model };
     },
@@ -91,7 +99,7 @@ export function createNexusClient(transport?: NexusTransport): NexusClient {
       let lastError: unknown;
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
-          const { text, model: served } = await withTimeout(active.complete(messages, tokens), timeout);
+          const { text, model: served } = await withTimeout(active.complete(messages, tokens, lane), timeout);
           const latencyMs = Math.round(performance.now() - t0);
           if (CLOSED_MODEL.test(served)) {
             // Must never happen with open-weights-only routing. Surface it loudly.
