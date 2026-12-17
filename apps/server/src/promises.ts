@@ -2,6 +2,11 @@
 // Live capture wins for timestamps on the client, which holds the real
 // saidAt times; here we make sure no live promise is lost when the summary
 // model misses it, and no promise is duplicated when both found it.
+//
+// Quotes are snapped to the transcript so every promise on record is verbatim
+// by construction (SPEC §16): summary promises whose words cannot be found in
+// the transcript are dropped, and live promises keep their captured quote with
+// a best-effort line index that never defaults to line 0.
 import type { SummaryPromise, SummaryRequest, TranscriptLine } from "./types.js";
 
 type LivePromise = SummaryRequest["promises"][number];
@@ -16,19 +21,106 @@ function tokens(text: string): Set<string> {
   );
 }
 
-function similar(a: string, b: string): boolean {
+function sharedTokenRatio(a: string, b: string): number {
   const ta = tokens(a);
   const tb = tokens(b);
-  if (ta.size === 0 || tb.size === 0) return false;
+  if (ta.size === 0 || tb.size === 0) return 0;
   let shared = 0;
   for (const t of ta) if (tb.has(t)) shared++;
-  return shared / Math.min(ta.size, tb.size) >= 0.5;
+  return shared / Math.min(ta.size, tb.size);
 }
 
-function lineIndexForQuote(lines: TranscriptLine[], quote: string): number {
-  const needle = quote.toLowerCase().slice(0, 40);
-  const idx = lines.findIndex((l) => l.text.toLowerCase().includes(needle));
-  return idx >= 0 ? idx : 0;
+function similar(a: string, b: string): boolean {
+  return sharedTokenRatio(a, b) >= 0.5;
+}
+
+function normalizeText(text: string): string {
+  return text.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+// The full quote first, then the pieces a multi-line quote is made of, longest
+// first so a quote spanning lines matches on its longest contained segment.
+function quoteSegments(quote: string): string[] {
+  const full = normalizeText(quote);
+  if (!full) return [];
+  const parts = quote
+    .split(/[\n\r]+|\.{3,}|(?<=[.!?;])\s+/)
+    .map(normalizeText)
+    .filter((s) => s.length > 0);
+  return [full, ...parts].sort((a, b) => b.length - a.length);
+}
+
+function lineForQuoteSubstring(lines: TranscriptLine[], quote: string): number {
+  for (const segment of quoteSegments(quote)) {
+    const idx = lines.findIndex((l) => normalizeText(l.text).includes(segment));
+    if (idx >= 0) return idx;
+  }
+  return -1;
+}
+
+function bestTokenLine(lines: TranscriptLine[], quote: string): { index: number; ratio: number } | null {
+  let best: { index: number; ratio: number } | null = null;
+  for (let i = 0; i < lines.length; i++) {
+    const ratio = sharedTokenRatio(quote, lines[i].text);
+    if (ratio > 0 && (!best || ratio > best.ratio)) {
+      best = { index: i, ratio };
+    }
+  }
+  return best;
+}
+
+interface SourceLine {
+  index: number;
+  found: boolean;
+  bestSimilarity: { index: number; ratio: number } | null;
+}
+
+function findSourceLine(lines: TranscriptLine[], quote: string): SourceLine {
+  const bestSimilarity = bestTokenLine(lines, quote);
+  const substringIndex = lineForQuoteSubstring(lines, quote);
+  if (substringIndex >= 0) {
+    return { index: substringIndex, found: true, bestSimilarity };
+  }
+  if (bestSimilarity && bestSimilarity.ratio >= 0.5) {
+    return { index: bestSimilarity.index, found: true, bestSimilarity };
+  }
+  return { index: -1, found: false, bestSimilarity };
+}
+
+function snapSummaryPromise(promise: SummaryPromise, lines: TranscriptLine[]): SummaryPromise | null {
+  const source = findSourceLine(lines, promise.quote);
+  if (!source.found) return null;
+  return {
+    ...promise,
+    quote: lines[source.index].text,
+    said_at_line: source.index,
+  };
+}
+
+function snapLivePromise(promise: LivePromise, lines: TranscriptLine[]): SummaryPromise {
+  const source = findSourceLine(lines, promise.quote);
+  if (source.found) {
+    return {
+      text: promise.text,
+      quote: lines[source.index].text,
+      who: promise.who,
+      said_at_line: source.index,
+      due_text: promise.dueText,
+      due_iso: promise.dueISO,
+    };
+  }
+  // No line contains the quote: keep the captured quote (it came from a real
+  // line during the call) but never stamp it with line 0.
+  let saidAtLine = lines.length > 0 ? lines.length - 1 : 0;
+  if (lines.length > 0 && source.bestSimilarity) saidAtLine = source.bestSimilarity.index;
+  return {
+    text: promise.text,
+    quote: promise.quote,
+    who: promise.who,
+    said_at_line: saidAtLine,
+    due_text: promise.dueText,
+    due_iso: promise.dueISO,
+  };
 }
 
 export function mergeSummaryPromises(
@@ -36,18 +128,15 @@ export function mergeSummaryPromises(
   live: LivePromise[],
   lines: TranscriptLine[],
 ): SummaryPromise[] {
-  const merged = [...fromSummary];
+  const merged: SummaryPromise[] = [];
+  for (const p of fromSummary) {
+    const snapped = snapSummaryPromise(p, lines);
+    if (snapped) merged.push(snapped);
+  }
   for (const p of live) {
     const alreadyThere = merged.some((m) => similar(m.text, p.text) || similar(m.quote, p.quote));
     if (!alreadyThere) {
-      merged.push({
-        text: p.text,
-        quote: p.quote,
-        who: p.who,
-        said_at_line: lineIndexForQuote(lines, p.quote),
-        due_text: p.dueText,
-        due_iso: p.dueISO,
-      });
+      merged.push(snapLivePromise(p, lines));
     }
   }
   return merged.sort((a, b) => a.said_at_line - b.said_at_line);

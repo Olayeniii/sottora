@@ -190,6 +190,100 @@ test("summary merge re-adds a live promise when the summary output misses it ent
   assert.equal(merged[0].due_text, "within 7 working days");
 });
 
+test("summary snaps a paraphrased quote to the exact transcript line", () => {
+  const merged = mergeSummaryPromises(
+    [
+      {
+        text: "Refund of $240 within 7 working days",
+        quote: "refund completed in seven working days",
+        who: "Mike",
+        said_at_line: 0,
+        due_text: "within 7 working days",
+        due_iso: null,
+      },
+    ],
+    [],
+    [
+      { speaker: "you", text: "How long will the refund take?" },
+      { speaker: "agent", text: "The refund will be completed within 7 working days." },
+    ],
+  );
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].quote, "The refund will be completed within 7 working days.");
+  assert.equal(merged[0].said_at_line, 1);
+});
+
+test("summary drops a promise whose quote matches no transcript line", () => {
+  const merged = mergeSummaryPromises(
+    [
+      {
+        text: "Agent will call back tomorrow",
+        quote: "I promise to call you back first thing tomorrow",
+        who: "Mike",
+        said_at_line: 0,
+        due_text: "tomorrow",
+        due_iso: null,
+      },
+    ],
+    [],
+    [
+      { speaker: "you", text: "How long will the refund take?" },
+      { speaker: "agent", text: "The refund will be completed within 7 working days." },
+    ],
+  );
+  assert.deepEqual(merged, []);
+});
+
+test("live promise with no matching line is kept off line 0", () => {
+  const quote = "Please send the confirmation email after the call";
+  const merged = mergeSummaryPromises(
+    [],
+    [
+      {
+        text: "Confirmation email after the call",
+        quote,
+        who: "Mike",
+        saidAt: 5000,
+        dueText: "after the call",
+        dueISO: null,
+      },
+    ],
+    [
+      { speaker: "you", text: "How long will the refund take?" },
+      { speaker: "agent", text: "The refund will be completed within 7 working days." },
+      { speaker: "agent", text: "Please check your account for the confirmation." },
+      { speaker: "agent", text: "Thank you for calling Skyline Air." },
+    ],
+  );
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].quote, quote);
+  assert.notEqual(merged[0].said_at_line, 0);
+  assert.equal(merged[0].said_at_line, 2);
+});
+
+test("summary corrects a said_at_line beyond the transcript length", () => {
+  const merged = mergeSummaryPromises(
+    [
+      {
+        text: "Refund of $240 within 7 working days",
+        quote: "within 7 working days",
+        who: "Mike",
+        said_at_line: 99,
+        due_text: "within 7 working days",
+        due_iso: null,
+      },
+    ],
+    [],
+    [
+      { speaker: "you", text: "How long will the refund take?" },
+      { speaker: "agent", text: "The refund will be completed within 7 working days." },
+    ],
+  );
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].said_at_line, 1);
+  assert.equal(merged[0].quote, "The refund will be completed within 7 working days.");
+});
+
 test("parseModelJson extracts JSON from surrounding prose", () => {
   const parsed = parseModelJson(
     coachModelSchema,
