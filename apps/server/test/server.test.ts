@@ -47,6 +47,85 @@ test("coach rejects an invalid body", async () => {
   await app.close();
 });
 
+test("deep returns items and meta with the served model and latency", async () => {
+  const app = await buildServer(nexus);
+  const res = await app.inject({
+    method: "POST",
+    url: "/api/deep",
+    payload: {
+      goal: "Full refund of $240",
+      company: "Skyline Air",
+      lines: [
+        { speaker: "agent", text: "The refund is 240 dollars to your original card, and it will be completed within 7 working days." },
+      ],
+      shownTitles: [],
+    },
+  });
+  assert.equal(res.statusCode, 200);
+  const body = res.json();
+  assert.equal(body.meta.model, "mock-open-model");
+  assert.equal(body.meta.lane, "deep");
+  assert.equal(typeof body.meta.latencyMs, "number");
+  assert.ok(body.meta.latencyMs >= 0);
+  assert.ok(body.items.length > 0);
+  assert.ok(body.items[0].title.length > 0);
+  await app.close();
+});
+
+test("deep rejects an invalid body", async () => {
+  const app = await buildServer(nexus);
+  const res = await app.inject({ method: "POST", url: "/api/deep", payload: { goal: "x" } });
+  assert.equal(res.statusCode, 400);
+  await app.close();
+});
+
+test("deep returns empty items with meta when the model output is unreadable", async () => {
+  const unreadable = createNexusClient({
+    async complete() {
+      return { text: "Sorry, I cannot produce JSON for that.", model: "mock-open-model" };
+    },
+  });
+  const app = await buildServer(unreadable);
+  const res = await app.inject({
+    method: "POST",
+    url: "/api/deep",
+    payload: {
+      goal: "Full refund of $240",
+      company: "Skyline Air",
+      lines: [{ speaker: "agent", text: "Company policy says refunds take time." }],
+      shownTitles: [],
+    },
+  });
+  assert.equal(res.statusCode, 200);
+  const body = res.json();
+  assert.deepEqual(body.items, []);
+  assert.equal(body.meta.model, "mock-open-model");
+  assert.equal(body.meta.lane, "deep");
+  assert.equal(typeof body.meta.latencyMs, "number");
+  await app.close();
+});
+
+test("deep returns 503 when the Nexus client throws", async () => {
+  const failing = createNexusClient({
+    async complete() {
+      throw new Error("nexus down");
+    },
+  });
+  const app = await buildServer(failing);
+  const res = await app.inject({
+    method: "POST",
+    url: "/api/deep",
+    payload: {
+      goal: "Full refund of $240",
+      company: "Skyline Air",
+      lines: [{ speaker: "agent", text: "Company policy says refunds take time." }],
+      shownTitles: [],
+    },
+  });
+  assert.equal(res.statusCode, 503);
+  await app.close();
+});
+
 test("summary merges live promises the model missed", () => {
   const merged = mergeSummaryPromises(
     [
@@ -85,6 +164,30 @@ test("summary merges live promises the model missed", () => {
   assert.equal(merged.length, 2);
   assert.equal(merged[1].text, "Confirmation email sent today");
   assert.equal(merged[1].said_at_line, 1);
+});
+
+test("summary merge re-adds a live promise when the summary output misses it entirely", () => {
+  const merged = mergeSummaryPromises(
+    [],
+    [
+      {
+        text: "Refund of $240 to original card within 7 working days",
+        quote: "The refund will be completed within 7 working days.",
+        who: "Mike",
+        saidAt: 5000,
+        dueText: "within 7 working days",
+        dueISO: null,
+      },
+    ],
+    [
+      { speaker: "you", text: "How long will the refund take?" },
+      { speaker: "agent", text: "The refund will be completed within 7 working days." },
+    ],
+  );
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].text, "Refund of $240 to original card within 7 working days");
+  assert.equal(merged[0].said_at_line, 1);
+  assert.equal(merged[0].due_text, "within 7 working days");
 });
 
 test("parseModelJson extracts JSON from surrounding prose", () => {
