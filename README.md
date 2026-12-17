@@ -1,7 +1,7 @@
 SOTTORA — Every promise. On record.
-Live: https://sottora.app · Try without a call: Home → "Try a sample call"
+Live: https://sottora.iyforge.xyz · Try without a call: Home → "Try a sample call"
 Built for Fireworks Ultra-fast Buildathon · Indie · Open-weight models only
-Nexus in the product: 5 runtime lanes on model "auto" — see /routing for every call, served model and latency.
+Nexus in the product: 5 runtime lanes on model "auto" — see /routing for every call, served model and latency. Coach lane median latency on the deployed host: 823 ms (10 live calls, 2026-12-17; served by deepseek-v4p1-flash-1214-ultrafast and glm-5p3).
 Nexus in the build: NEXUS_BUILD_LOG.md
 Mic needs HTTPS + permission. Best on Chrome (Android/desktop) or Safari (iOS) with the call on speaker.
 Sample call uses a fictional company. No audio is stored.

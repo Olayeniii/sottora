@@ -24,3 +24,10 @@ Did: `pnpm prove:nexus` PASS (served glm-5p3, 1979 ms, open-weight only, valid c
 Fixes from the live run: runtime fetch now uses the platform fetch (proxy-aware); lane token budgets raised (reasoning models returned empty content when starved); coach lane runs with reasoning off (median 1932 ms to about 1196 ms from this VM); card schema length caps relaxed.
 Commits: "Prove Nexus live and tune lane budgets".
 Notes: coach median from this sandbox VM is about 1196 ms, above the 1000 ms acceptance bar; the bar stays, and the deployed host (direct egress) is where it gets measured for the README.
+
+## 2026-12-17 — VPS deploy
+
+Agent: deployed Brain server (Docker, nginx + Let's Encrypt) at https://sottora.iyforge.xyz; runtime key placed by Ifeolayeni in the VPS .env.
+Did: image built on the VPS, container healthy after restart check. HTTPS /api/health: ok true, nexus up, asr down (Ears relay pending). Live coach calls over HTTPS: 10 calls, 8 cards, served models deepseek-v4p1-flash-1214-ultrafast and glm-5p3.
+Notes: coach median on the deployed host is 823 ms, under the 1000 ms acceptance bar (sandbox proxy measurement was 1196 ms). DNS: A record sottora -> VPS in Vercel DNS (iyforge.xyz nameservers are Vercel's).
+Commits: "Add VPS deploy for the Brain server", "Record VPS deploy and coach median".
