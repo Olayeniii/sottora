@@ -1,0 +1,5 @@
+# Use this when Caddy owns ports 80/443 on the VPS. Caddy handles
+# HTTPS (automatic Let's Encrypt) and websocket upgrades on its own.
+sottora.iyforge.xyz {
+	reverse_proxy 127.0.0.1:8787
+}

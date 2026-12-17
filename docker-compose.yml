@@ -1,0 +1,12 @@
+services:
+  sottora-server:
+    build: .
+    container_name: sottora-server
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      PORT: "8787"
+    ports:
+      # Loopback only: the reverse proxy (Caddy or nginx) owns 443.
+      - "127.0.0.1:8787:8787"
