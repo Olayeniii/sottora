@@ -3,6 +3,25 @@
 Proof of Nexus use during the build week, one entry per session (SPEC §13).
 Entries are added by the person who ran the session, with the commits it produced.
 
+## 2026-12-18 — Face scaffold: web app, tokens, Home and Cases (Vickman)
+
+Agent: nexus claude (Nexus Auto, open weights only)
+Did: scaffolded `apps/web` as a Vite + React 18 + TS + Tailwind SPA on top of Brain's
+workspace — Tailwind theme with all spec §9.2 tokens, DM Sans + DM Mono, React Router,
+Dexie store (`lib/db.ts`) following SPEC §8 and pulling types from Brain's canonical
+`lib/types.ts` (not duplicated). Built Home (artboard 1) and Cases (artboard 5)
+pixel-matched to the canvas, plus shared components (BottomNav, Chip, ModelBadge,
+CoachCard, PromiseStrip, Transcript, Logo placeholder). Added working stubs for Live,
+Summary, FollowUp, Settings, and the new Routing screen (§5.3) that computes model-count
+badges, lane latency stats, and the open-weight ✓ check from Dexie. Seeded two mock
+cases (Skyline Air waiting, FiberNet broken) so the UI renders without the server.
+Branch: `face/scaffold-home-cases`.
+Notes: `apps/web/src/lib/api.ts` and `replay.ts` left untouched — Brain owns them.
+Logo in `components/Logo.tsx` is a placeholder; will trace the brand board into
+`src/brand/` before launch. Needs HTTPS for Fri mic test on real phones — planning with
+Brain for a Fri-morning deploy, not Sat.
+
+
 ## 2026-12-17 — repo start and Brain scaffold (Ifeolayeni)
 
 Agent: Nexus activation pending on this machine; scaffold prepared so the first Nexus session can run against real code. This entry is updated with the Nexus session details once the account is activated.
