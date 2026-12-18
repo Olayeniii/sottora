@@ -55,7 +55,9 @@ export function newId(): string {
 }
 
 // Dev helper: seed two mock cases/promises so Home and Cases render without the server.
+// Dev-only — never runs in production builds, so judges and real users start from empty.
 export async function seedMockIfEmpty() {
+  if (!import.meta.env.DEV) return;
   const count = await db.cases.count();
   if (count > 0) return;
   const now = Date.now();
