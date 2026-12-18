@@ -10,7 +10,7 @@ RUN pnpm install --frozen-lockfile
 COPY apps/server apps/server
 COPY apps/web apps/web
 COPY samples samples
-RUN pnpm --filter @sottora/server build
+RUN pnpm --filter @sottora/server build && pnpm --filter @sottora/web build
 
 FROM node:22-slim
 WORKDIR /app
