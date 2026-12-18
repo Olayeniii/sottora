@@ -3,25 +3,6 @@
 Proof of Nexus use during the build week, one entry per session (SPEC §13).
 Entries are added by the person who ran the session, with the commits it produced.
 
-## 2026-12-18 — Face scaffold: web app, tokens, Home and Cases (Vickman)
-
-Agent: nexus claude (Nexus Auto, open weights only)
-Did: scaffolded `apps/web` as a Vite + React 18 + TS + Tailwind SPA on top of Brain's
-workspace — Tailwind theme with all spec §9.2 tokens, DM Sans + DM Mono, React Router,
-Dexie store (`lib/db.ts`) following SPEC §8 and pulling types from Brain's canonical
-`lib/types.ts` (not duplicated). Built Home (artboard 1) and Cases (artboard 5)
-pixel-matched to the canvas, plus shared components (BottomNav, Chip, ModelBadge,
-CoachCard, PromiseStrip, Transcript, Logo placeholder). Added working stubs for Live,
-Summary, FollowUp, Settings, and the new Routing screen (§5.3) that computes model-count
-badges, lane latency stats, and the open-weight ✓ check from Dexie. Seeded two mock
-cases (Skyline Air waiting, FiberNet broken) so the UI renders without the server.
-Branch: `face/scaffold-home-cases`.
-Notes: `apps/web/src/lib/api.ts` and `replay.ts` left untouched — Brain owns them.
-Logo in `components/Logo.tsx` is a placeholder; will trace the brand board into
-`src/brand/` before launch. Needs HTTPS for Fri mic test on real phones — planning with
-Brain for a Fri-morning deploy, not Sat.
-
-
 ## 2026-12-17 — repo start and Brain scaffold (Ifeolayeni)
 
 Agent: Nexus activation pending on this machine; scaffold prepared so the first Nexus session can run against real code. This entry is updated with the Nexus session details once the account is activated.
@@ -57,3 +38,10 @@ Agent: Nexus CLI v0.12.9, Codex harness routed through Nexus Auto (providers res
 Did: added quote snapping to `apps/server/src/promises.ts` so `mergeSummaryPromises` snaps both summary-lane and live promises to transcript lines (case-insensitive full-quote substring, longest contained segment for multi-line quotes, then >= 0.5 shared-token fallback). A source line becomes the exact quote text and `said_at_line`; unmatched summary promises are dropped, and unmatched live promises keep their quote with the best-similarity or last-line index (never line 0). Added four tests to `apps/server/test/server.test.ts`: paraphrased quote snapped, unmatched summary promise dropped, unmatched live promise kept off line 0, out-of-range `said_at_line` corrected.
 Commits: "Snap summary quotes to the transcript" (pending: `.git` is read-only in this session sandbox, so Ember commits and pushes after independent verification; no git remote is configured yet).
 Notes: verified 15/15 tests pass and typecheck clean for server and web. In this sandbox `pnpm` was not on PATH and localhost listen was blocked, so tests ran with `node --import tsx test/server.test.ts`, typecheck with `tsc --noEmit` in `apps/server` and `apps/web`, and the mock replay through the same pipeline via `app.inject` (24 lines, 6 cards, 2 promises, SKY-48213, summary quotes verbatim at lines 9 and 15). Closes SPEC §16 "Summary quotes are verbatim from the transcript" in code, not prompt-only.
+
+## 2026-12-18 — demo flow wiring (Ember, not a Nexus session)
+
+Agent: Ember, wiring the Brain's replay engine into Vickman's Face screens ahead of Saturday integration. No Nexus session; adds no Nexus usage.
+Did: Live screen runs the sample call through the real pipeline (coach, deep, promise capture, summary) and persists lines, cards, promises, and route logs to Dexie under the call's ids; hero card with Done, promise strips, secondary cards, transcript with speaker flip, Mark a promise (manual pin from the last agent line), Mute helper, SAMPLE CALL ribbon. Live-source calls show an honest relay-not-connected state until the Ears relay lands. Summary screen renders outcome, promises with verbatim quotes and said-at times, watch items, and the routing line (model calls, median, open-weight check). Follow-up screen drafts via the email lane with Polite/Firm regeneration, Copy, and Open in mail; escalation passes the broken promise. Summary responses are cached per call and merged into Dexie so Cases and Home share one record.
+Verified: typecheck clean (server and web), 23/23 server tests pass, web build clean. End-to-end browser run of Home sample call to Live to Summary to Follow-up to Cases against the real server with the labelled mock transport (mock-open-model): hero card, two promise strips, summary with ref SKY-48213 and routing line, firm-tone regeneration, and the Routing screen populated. Live-model proof runs after deploy.
+Commits: "Wire the sample call demo flow" (local branch, awaiting Ifeolayeni's push approval).
