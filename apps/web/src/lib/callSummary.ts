@@ -26,6 +26,25 @@ export function cachedSummary(callId: string): SummaryResponse | null {
   }
 }
 
+function tokens(text: string): Set<string> {
+  return new Set(
+    text
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, " ")
+      .split(/\s+/)
+      .filter((t) => t.length > 2),
+  );
+}
+
+function sharedTokenRatio(a: string, b: string): number {
+  const ta = tokens(a);
+  const tb = tokens(b);
+  if (ta.size === 0 || tb.size === 0) return 0;
+  let shared = 0;
+  for (const t of ta) if (tb.has(t)) shared++;
+  return shared / Math.min(ta.size, tb.size);
+}
+
 /** Merge a summary response into Dexie: promises, refs, agent names. */
 export async function mergeSummary(callId: string, summary: SummaryResponse): Promise<void> {
   const call = await db.calls.get(callId);
@@ -36,8 +55,12 @@ export async function mergeSummary(callId: string, summary: SummaryResponse): Pr
   for (const sp of summary.promises) {
     const line = lines[sp.said_at_line];
     const saidAt = line ? call.startedAt + line.t : call.startedAt;
+    // A live-captured promise and its summary twin are one promise, even
+    // when the wording differs slightly or the agent restated it later.
     const dupe = existing.some(
-      (p) => p.quote === sp.quote && Math.abs(p.saidAt - saidAt) < 2000,
+      (p) =>
+        (p.quote === sp.quote && Math.abs(p.saidAt - saidAt) < 2000) ||
+        (sharedTokenRatio(p.text, sp.text) >= 0.8 && sharedTokenRatio(p.quote, sp.quote) >= 0.5),
     );
     if (dupe) continue;
     await db.promises.add({
