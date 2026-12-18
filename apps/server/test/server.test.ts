@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { buildServer } from "../src/index.js";
 import { createNexusClient } from "../src/nexus.js";
 import { mergeSummaryPromises } from "../src/promises.js";
+import { guardEmail } from "../src/emailGuard.js";
 import { coachModelSchema, parseModelJson } from "../src/schemas.js";
 import { mockNexusTransport } from "../scripts/mockNexus.js";
 
@@ -365,8 +366,8 @@ test("follow-up email carries the reference and every timestamped promise even w
   assert.ok(body.subject.includes("SKY-48213"), "subject carries the reference");
   assert.ok(body.body.includes("The refund will be completed within 7 working days."), "first quote present");
   assert.ok(body.body.includes("I will send a confirmation email today."), "second quote present");
-  assert.ok(body.body.includes("transcript line 4"), "first promise locator present");
-  assert.ok(body.body.includes("transcript line 9"), "second promise locator present");
+  assert.ok(body.body.includes("said by Mike on the call"), "promise locator present");
+  assert.ok(!body.body.includes("transcript line"), "no internal line numbers in the email");
   assert.ok(body.body.includes("2026-12-29"), "due date present");
   assert.equal(body.meta.lane, "email");
   assert.equal(body.meta.model, "mock-open-model");
@@ -506,7 +507,7 @@ test("follow-up email drops an amount it cannot match when several are on record
   await app.close();
 });
 
-test("merge keeps the same quote said on different lines as separate promises", () => {
+test("merge collapses the same quote restated on a different line into one promise", () => {
   const quote = "The refund will be completed within 7 working days.";
   const lines = [
     { speaker: "agent" as const, text: quote },
@@ -521,8 +522,8 @@ test("merge keeps the same quote said on different lines as separate promises", 
     [],
     lines,
   );
-  assert.equal(merged.length, 2);
-  assert.deepEqual(merged.map((p) => p.said_at_line), [0, 2]);
+  assert.equal(merged.length, 1);
+  assert.deepEqual(merged.map((p) => p.said_at_line), [0]);
 });
 
 test("merge dedupes the same quote on the same line across summary and live", () => {
@@ -534,5 +535,70 @@ test("merge dedupes the same quote on the same line across summary and live", ()
     lines,
   );
   assert.equal(merged.length, 1);
+  assert.equal(merged[0].said_at_line, 0);
+});
+
+
+const polishSummary = {
+  outcome: "Refund agreed.",
+  outcome_kind: "agreed" as const,
+  ref_numbers: ["SKY-48213"],
+  agent_names: ["Mike"],
+  promises: [
+    {
+      text: "Refund of $240 within 7 working days.",
+      quote: "The refund of 240 dollars will go back to your original card within 7 working days.",
+      who: "Mike",
+      said_at_line: 3,
+      due_text: "within 7 working days",
+      due_iso: "2026-12-28",
+    },
+  ],
+  watch: [],
+  next_step: "Wait for the refund.",
+};
+
+test("email never contains transcript line numbers", () => {
+  const out = guardEmail(
+    { kind: "followup", tone: "polite", company: "Skyline Air", summary: polishSummary },
+    { subject: "Confirmation", body: "Thank you for the call. Kind regards,\n[Your name]" },
+  );
+  assert.ok(!out.body.includes("transcript line"));
+  assert.ok(out.body.includes("said by Mike on the call"));
+});
+
+test("email replaces the name placeholder with the first name when known", () => {
+  const out = guardEmail(
+    { kind: "followup", tone: "polite", company: "Skyline Air", summary: polishSummary, firstName: "Ifeolayeni" },
+    { subject: "Confirmation", body: "Thank you. Kind regards,\n[Your name]" },
+  );
+  assert.ok(out.body.includes("Ifeolayeni"));
+  assert.ok(!out.body.includes("[Your name]"));
+});
+
+test("email removes the name placeholder when no first name is known", () => {
+  const out = guardEmail(
+    { kind: "followup", tone: "polite", company: "Skyline Air", summary: polishSummary },
+    { subject: "Confirmation", body: "Thank you. Kind regards,\n[Your name]" },
+  );
+  assert.ok(!out.body.includes("[Your name]"));
+});
+
+test("the same commitment restated on a later line collapses to one promise", () => {
+  const lines = [
+    { speaker: "agent" as const, text: "The refund of 240 dollars will go back to your original card within 7 working days." },
+    { speaker: "agent" as const, text: "As I said, the refund of 240 dollars goes back to your original card within 7 working days." },
+    { speaker: "agent" as const, text: "I will send a confirmation email today with your reference number SKY-48213." },
+  ];
+  const merged = mergeSummaryPromises(
+    [
+      { text: "Refund of $240 to original card within 7 working days.", quote: lines[0].text, who: "Mike", said_at_line: 0, due_text: "within 7 working days", due_iso: null },
+      { text: "Refund of $240 to original card within 7 working days.", quote: lines[1].text, who: "Mike", said_at_line: 1, due_text: "within 7 working days", due_iso: null },
+      { text: "Send confirmation email today with reference SKY-48213.", quote: lines[2].text, who: "Mike", said_at_line: 2, due_text: "today", due_iso: null },
+    ],
+    [],
+    lines,
+  );
+  assert.equal(merged.length, 2);
   assert.equal(merged[0].said_at_line, 0);
 });

@@ -21,13 +21,15 @@ function containsQuote(body: string, quote: string): boolean {
 }
 
 function promiseLocator(p: SummaryPromise): string {
-  const who = p.who ? `said by ${p.who}` : "said on the call";
+  // Customer-facing locator: who said it and when it falls due. Transcript
+  // line numbers are internal bookkeeping and never appear in the email.
+  const who = p.who ? `said by ${p.who} on the call` : "said on the call";
   const due = p.due_iso
     ? `; due ${p.due_iso}`
     : p.due_text
       ? `; due ${p.due_text}`
       : "";
-  return `(${who}, transcript line ${p.said_at_line}${due})`;
+  return `(${who}${due})`;
 }
 
 function recordBlock(promises: SummaryPromise[]): string {
@@ -91,6 +93,11 @@ function clockLabel(epochMs: number): string {
 
 export function guardEmail(req: EmailRequest, draft: EmailDraft): EmailDraft {
   let { subject, body } = draft;
+
+  // No placeholder ever reaches the customer: "[Your name]" becomes the
+  // sender's first name when known, and is removed when it is not.
+  body = body.replace(/\[Your name\]/g, req.firstName?.trim() ?? "");
+  body = body.replace(/\n{3,}/g, "\n\n").trimEnd();
 
   // Amounts in the draft must match the amounts on record.
   const allowedAmounts = amountsOnRecord(req);

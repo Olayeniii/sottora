@@ -167,5 +167,15 @@ export function mergeSummaryPromises(
       merged.push(snapped);
     }
   }
-  return merged.sort((a, b) => a.said_at_line - b.said_at_line);
+  // The same commitment restated on a later line is still one promise:
+  // near-identical promise text (high token overlap) collapses to the
+  // earliest saying, so Summary never shows the same $240 refund twice.
+  const deduped: SummaryPromise[] = [];
+  for (const p of merged) {
+    const restated = deduped.some(
+      (m) => sharedTokenRatio(m.text, p.text) >= 0.8 && sharedTokenRatio(m.quote, p.quote) >= 0.5,
+    );
+    if (!restated) deduped.push(p);
+  }
+  return deduped.sort((a, b) => a.said_at_line - b.said_at_line);
 }
