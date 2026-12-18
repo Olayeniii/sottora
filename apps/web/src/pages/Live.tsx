@@ -18,9 +18,8 @@ export default function Live() {
           End call
         </button>
       </header>
-      <p className="mt-6 text-sm text-muted">
-        Live screen scaffolded. Ears wires the mic + transcript here; Brain wires
-        coach and promise cards.
+      <p className="mt-10 text-center text-sm text-muted italic">
+        Listening… tips appear when they'll help.
       </p>
     </div>
   );
