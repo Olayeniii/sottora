@@ -99,7 +99,7 @@ export function emailMessages(req: EmailRequest): Msg[] {
       : "";
   const system = `Write a short email from the customer to ${req.company} confirming what was agreed on a call.
 Tone: ${req.tone} (polite = warm and clear; firm = courteous but direct, sets a deadline for reply).
-Use ONLY these facts: ${JSON.stringify(req.summary)}. Quote every promise listed below verbatim in the body, each with its locator (who said it, transcript line, due date when one is given). Never invent a date, amount or name that is not in these facts.${promiseList}
+Use ONLY these facts: ${JSON.stringify(req.summary)}. Quote every promise listed below verbatim in the body, each with its locator (who said it, transcript line, due date when one is given). Never invent a date, amount or name that is not in these facts. Do not restate amounts in your own sentences; say "the agreed refund" or "the agreed amount" and let the quoted promises carry the amounts.${promiseList}
 Include the reference number in the subject. At most 140 words body, not counting the quoted promises. Sign with ${req.firstName ?? "[Your name]"}.${escalateRule}
 Return ONLY JSON: { "subject": string, "body": string }`;
   const broken = req.brokenPromise

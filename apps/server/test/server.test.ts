@@ -431,6 +431,81 @@ test("escalate email invents no due date when none was agreed", async () => {
   await app.close();
 });
 
+test("follow-up email repairs a mangled amount in the model's prose", async () => {
+  const app = await buildServer(
+    draftNexus({ subject: "Your refund", body: "Hello, confirming a refund of 40 from our call. Thank you." }),
+  );
+  const res = await app.inject({
+    method: "POST",
+    url: "/api/email",
+    payload: { kind: "followup", tone: "polite", company: "Skyline Air", summary: summaryWithPromises, firstName: "Ife" },
+  });
+  assert.equal(res.statusCode, 200);
+  const body = res.json();
+  assert.ok(body.body.includes("refund of $240"), "mangled amount repaired to the amount on record");
+  assert.ok(!/refund of 40\b/.test(body.body), "mangled amount gone");
+  assert.ok(body.body.includes("The refund will be completed within 7 working days."), "verbatim quote still appended");
+  await app.close();
+});
+
+test("follow-up email repairs a wrong currency amount and leaves a correct one alone", async () => {
+  const wrong = await buildServer(
+    draftNexus({ subject: "Your refund", body: "Hello, your $40 refund is confirmed." }),
+  );
+  const wrongRes = await wrong.inject({
+    method: "POST",
+    url: "/api/email",
+    payload: { kind: "followup", tone: "polite", company: "Skyline Air", summary: summaryWithPromises },
+  });
+  assert.ok(wrongRes.json().body.includes("$240"), "wrong amount replaced");
+  assert.ok(!wrongRes.json().body.includes("$40"), "wrong amount gone");
+  await wrong.close();
+
+  const right = await buildServer(
+    draftNexus({ subject: "Your refund", body: "Hello, your $240 refund is confirmed within 7 working days." }),
+  );
+  const rightRes = await right.inject({
+    method: "POST",
+    url: "/api/email",
+    payload: { kind: "followup", tone: "polite", company: "Skyline Air", summary: summaryWithPromises },
+  });
+  assert.ok(rightRes.json().body.includes("your $240 refund is confirmed"), "correct amount untouched");
+  assert.ok(rightRes.json().body.includes("within 7 working days"), "non-currency numbers untouched");
+  await right.close();
+});
+
+test("follow-up email drops an amount it cannot match when several are on record", async () => {
+  const twoAmounts = {
+    ...summaryWithPromises,
+    outcome: "Refund and fee waiver agreed",
+    promises: [
+      ...summaryWithPromises.promises,
+      {
+        text: "Waive the $50 change fee",
+        quote: "We will waive the $50 change fee.",
+        who: "Mike",
+        said_at_line: 11,
+        due_text: "today",
+        due_iso: null,
+      },
+    ],
+  };
+  const app = await buildServer(
+    draftNexus({ subject: "Your refund", body: "Hello, your $99 refund is confirmed." }),
+  );
+  const res = await app.inject({
+    method: "POST",
+    url: "/api/email",
+    payload: { kind: "followup", tone: "polite", company: "Skyline Air", summary: twoAmounts },
+  });
+  assert.equal(res.statusCode, 200);
+  const body = res.json();
+  assert.ok(!body.body.includes("$99"), "unmatched amount removed");
+  assert.ok(body.body.includes("the agreed amount"), "amount replaced with the neutral phrase");
+  assert.ok(body.body.includes("We will waive the $50 change fee."), "record quotes still appended verbatim");
+  await app.close();
+});
+
 test("merge keeps the same quote said on different lines as separate promises", () => {
   const quote = "The refund will be completed within 7 working days.";
   const lines = [

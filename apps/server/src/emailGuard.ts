@@ -35,6 +35,54 @@ function recordBlock(promises: SummaryPromise[]): string {
   return `\n\nFor the record, what was agreed on the call:\n${lines.join("\n")}`;
 }
 
+// Amount repair: the model's free prose once turned "$240" into "a refund
+// of 40" while the guarded record below stayed exact. Amounts in the draft
+// are checked against the amounts on record; a mismatched amount is
+// replaced with the one amount on record when that is unambiguous, and
+// with "the agreed amount" otherwise. Non-currency numbers (dates, "5
+// working days", transcript lines, reference numbers) are never touched.
+const SYMBOL_AMOUNT = /[$£€₦]\s?\d[\d,]*(?:\.\d{1,2})?/g;
+const WORD_AMOUNT = /\b\d[\d,]*(?:\.\d{1,2})?\s?(?:dollars?|usd|pounds?|euros?|naira|gbp|eur)\b/gi;
+const CONTEXT_AMOUNT =
+  /\b(refund|amount|payment|charge|fee|cost|price|total|credit|balance)\s+of\s+(\d[\d,]*(?:\.\d{1,2})?)/gi;
+
+function amountValue(raw: string): number {
+  return Number(raw.replace(/[^\d.]/g, ""));
+}
+
+function amountsOnRecord(req: EmailRequest): { value: number; display: string }[] {
+  const facts = [
+    req.summary.outcome,
+    req.summary.next_step,
+    ...req.summary.promises.flatMap((p) => [p.text, p.quote]),
+    ...(req.brokenPromise ? [req.brokenPromise.text, req.brokenPromise.quote] : []),
+  ].join(" ");
+  const found = new Map<number, string>();
+  for (const re of [SYMBOL_AMOUNT, WORD_AMOUNT]) {
+    re.lastIndex = 0;
+    for (const m of facts.matchAll(re)) {
+      const value = amountValue(m[0]);
+      if (Number.isFinite(value) && !found.has(value)) {
+        // Symbol amounts read as "$240"; word amounts keep their spacing.
+        const display = /^[$£€₦]/.test(m[0]) ? m[0].replace(/\s+/g, "") : m[0].replace(/\s+/g, " ");
+        found.set(value, display);
+      }
+    }
+  }
+  return [...found.entries()].map(([value, display]) => ({ value, display }));
+}
+
+function repairAmounts(text: string, allowed: { value: number; display: string }[]): string {
+  const replacement = allowed.length === 1 ? allowed[0].display : "the agreed amount";
+  const isAllowed = (raw: string) => allowed.some((a) => a.value === amountValue(raw));
+  let out = text.replace(CONTEXT_AMOUNT, (match, keyword: string, num: string) =>
+    isAllowed(num) ? match : `${keyword} of ${replacement}`,
+  );
+  out = out.replace(SYMBOL_AMOUNT, (match) => (isAllowed(match) ? match : replacement));
+  out = out.replace(WORD_AMOUNT, (match) => (isAllowed(match) ? match : replacement));
+  return out;
+}
+
 function clockLabel(epochMs: number): string {
   const d = new Date(epochMs);
   if (Number.isNaN(d.getTime())) return "";
@@ -43,6 +91,11 @@ function clockLabel(epochMs: number): string {
 
 export function guardEmail(req: EmailRequest, draft: EmailDraft): EmailDraft {
   let { subject, body } = draft;
+
+  // Amounts in the draft must match the amounts on record.
+  const allowedAmounts = amountsOnRecord(req);
+  subject = repairAmounts(subject, allowedAmounts);
+  body = repairAmounts(body, allowedAmounts);
 
   // Subject carries the reference number.
   const ref = req.summary.ref_numbers.find((r) => r.trim().length > 0);
