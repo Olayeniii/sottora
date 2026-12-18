@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { guardEmail } from "../emailGuard.js";
 import type { NexusClient } from "../nexus.js";
 import { emailMessages } from "../prompts.js";
 import { emailModelSchema, emailRequestSchema, parseModelJson } from "../schemas.js";
@@ -23,6 +24,7 @@ export function registerEmail(app: FastifyInstance, nexus: NexusClient): void {
       request.log.warn("email lane returned unreadable JSON");
       return reply.code(502).send({ error: "model_unreadable", meta: result.meta });
     }
-    return { ...parsed, meta: result.meta } satisfies EmailResponse;
+    const guarded = guardEmail(body.data, parsed);
+    return { ...guarded, meta: result.meta } satisfies EmailResponse;
   });
 }

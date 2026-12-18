@@ -87,7 +87,24 @@ function findSourceLine(lines: TranscriptLine[], quote: string): SourceLine {
   return { index: -1, found: false, bestSimilarity };
 }
 
+function quoteMatchesLine(lines: TranscriptLine[], quote: string, index: number): boolean {
+  if (index < 0 || index >= lines.length) return false;
+  const lineText = normalizeText(lines[index].text);
+  if (quoteSegments(quote).some((s) => lineText.includes(s))) return true;
+  return sharedTokenRatio(quote, lines[index].text) >= 0.5;
+}
+
 function snapSummaryPromise(promise: SummaryPromise, lines: TranscriptLine[]): SummaryPromise | null {
+  // The model's line wins when the quote really is on that line, so the same
+  // promise said twice on different lines stays two records. Only when the
+  // model's line does not match do we search for the quote's line.
+  if (quoteMatchesLine(lines, promise.quote, promise.said_at_line)) {
+    return {
+      ...promise,
+      quote: lines[promise.said_at_line].text,
+      said_at_line: promise.said_at_line,
+    };
+  }
   const source = findSourceLine(lines, promise.quote);
   if (!source.found) return null;
   return {
@@ -131,12 +148,23 @@ export function mergeSummaryPromises(
   const merged: SummaryPromise[] = [];
   for (const p of fromSummary) {
     const snapped = snapSummaryPromise(p, lines);
-    if (snapped) merged.push(snapped);
+    if (!snapped) continue;
+    // Same quote on the same line is one promise; the same words on a
+    // different line are a separate saying and stay separate.
+    const duplicate = merged.some(
+      (m) => m.said_at_line === snapped.said_at_line && normalizeText(m.quote) === normalizeText(snapped.quote),
+    );
+    if (!duplicate) merged.push(snapped);
   }
   for (const p of live) {
-    const alreadyThere = merged.some((m) => similar(m.text, p.text) || similar(m.quote, p.quote));
+    const snapped = snapLivePromise(p, lines);
+    const alreadyThere = merged.some(
+      (m) =>
+        m.said_at_line === snapped.said_at_line &&
+        (similar(m.text, snapped.text) || similar(m.quote, snapped.quote)),
+    );
     if (!alreadyThere) {
-      merged.push(snapLivePromise(p, lines));
+      merged.push(snapped);
     }
   }
   return merged.sort((a, b) => a.said_at_line - b.said_at_line);

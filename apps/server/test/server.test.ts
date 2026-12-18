@@ -317,3 +317,147 @@ test("email lane returns subject with the reference number", async () => {
   assert.equal(res.json().meta.lane, "email");
   await app.close();
 });
+
+const summaryWithPromises = {
+  outcome: "Full $240 refund agreed",
+  outcome_kind: "agreed",
+  ref_numbers: ["SKY-48213"],
+  agent_names: ["Mike"],
+  promises: [
+    {
+      text: "Refund of $240 to original card within 7 working days",
+      quote: "The refund will be completed within 7 working days.",
+      who: "Mike",
+      said_at_line: 4,
+      due_text: "within 7 working days",
+      due_iso: "2026-12-29",
+    },
+    {
+      text: "Confirmation email sent today",
+      quote: "I will send a confirmation email today.",
+      who: "Mike",
+      said_at_line: 9,
+      due_text: "today",
+      due_iso: null,
+    },
+  ],
+  watch: [],
+  next_step: "Wait for the refund",
+};
+
+function draftNexus(draft: { subject: string; body: string }) {
+  return createNexusClient({
+    async complete() {
+      return { text: JSON.stringify(draft), model: "mock-open-model" };
+    },
+  });
+}
+
+test("follow-up email carries the reference and every timestamped promise even when the draft omits them", async () => {
+  const app = await buildServer(draftNexus({ subject: "Your refund", body: "Hello, confirming our call. Thank you." }));
+  const res = await app.inject({
+    method: "POST",
+    url: "/api/email",
+    payload: { kind: "followup", tone: "polite", company: "Skyline Air", summary: summaryWithPromises, firstName: "Ife" },
+  });
+  assert.equal(res.statusCode, 200);
+  const body = res.json();
+  assert.ok(body.subject.includes("SKY-48213"), "subject carries the reference");
+  assert.ok(body.body.includes("The refund will be completed within 7 working days."), "first quote present");
+  assert.ok(body.body.includes("I will send a confirmation email today."), "second quote present");
+  assert.ok(body.body.includes("transcript line 4"), "first promise locator present");
+  assert.ok(body.body.includes("transcript line 9"), "second promise locator present");
+  assert.ok(body.body.includes("2026-12-29"), "due date present");
+  assert.equal(body.meta.lane, "email");
+  assert.equal(body.meta.model, "mock-open-model");
+  assert.equal(typeof body.meta.latencyMs, "number");
+  assert.equal(typeof body.meta.at, "number");
+  await app.close();
+});
+
+test("escalate email states the due date when one exists", async () => {
+  const app = await buildServer(draftNexus({ subject: "Refund still missing", body: "Hello, the refund has not arrived." }));
+  const res = await app.inject({
+    method: "POST",
+    url: "/api/email",
+    payload: {
+      kind: "escalate",
+      tone: "firm",
+      company: "Skyline Air",
+      summary: summaryWithPromises,
+      brokenPromise: {
+        text: "Refund of $240 to original card within 7 working days",
+        quote: "The refund will be completed within 7 working days.",
+        who: "Mike",
+        saidAt: Date.UTC(2026, 11, 17, 14, 29),
+        dueText: "within 7 working days",
+        dueISO: "2026-12-29",
+      },
+    },
+  });
+  assert.equal(res.statusCode, 200);
+  const body = res.json();
+  assert.ok(body.body.includes("2026-12-29"), "due date stated");
+  assert.ok(body.body.includes("5 working days"), "completion window stated");
+  assert.ok(body.body.includes("supervisor"), "supervisor escalation stated");
+  assert.equal(body.meta.lane, "escalate");
+  await app.close();
+});
+
+test("escalate email invents no due date when none was agreed", async () => {
+  const app = await buildServer(draftNexus({ subject: "Confirmation email missing", body: "Hello, the confirmation email has not arrived." }));
+  const res = await app.inject({
+    method: "POST",
+    url: "/api/email",
+    payload: {
+      kind: "escalate",
+      tone: "firm",
+      company: "Skyline Air",
+      summary: summaryWithPromises,
+      brokenPromise: {
+        text: "Confirmation email sent today",
+        quote: "I will send a confirmation email today.",
+        who: "Mike",
+        saidAt: Date.UTC(2026, 11, 17, 14, 31),
+        dueText: "today",
+        dueISO: null,
+      },
+    },
+  });
+  assert.equal(res.statusCode, 200);
+  const body = res.json();
+  assert.ok(/no specific completion date was agreed/i.test(body.body), "honest about the missing date");
+  assert.ok(!body.body.includes("was due on"), "no invented due date");
+  await app.close();
+});
+
+test("merge keeps the same quote said on different lines as separate promises", () => {
+  const quote = "The refund will be completed within 7 working days.";
+  const lines = [
+    { speaker: "agent" as const, text: quote },
+    { speaker: "you" as const, text: "Can you repeat that?" },
+    { speaker: "agent" as const, text: quote },
+  ];
+  const merged = mergeSummaryPromises(
+    [
+      { text: "Refund within 7 working days", quote, who: "Mike", said_at_line: 0, due_text: "within 7 working days", due_iso: null },
+      { text: "Refund within 7 working days", quote, who: "Mike", said_at_line: 2, due_text: "within 7 working days", due_iso: null },
+    ],
+    [],
+    lines,
+  );
+  assert.equal(merged.length, 2);
+  assert.deepEqual(merged.map((p) => p.said_at_line), [0, 2]);
+});
+
+test("merge dedupes the same quote on the same line across summary and live", () => {
+  const quote = "The refund will be completed within 7 working days.";
+  const lines = [{ speaker: "agent" as const, text: quote }];
+  const merged = mergeSummaryPromises(
+    [{ text: "Refund within 7 working days", quote, who: "Mike", said_at_line: 0, due_text: null, due_iso: null }],
+    [{ text: "Refund within 7 working days", quote, who: "Mike", saidAt: 1000, dueText: null, dueISO: null }],
+    lines,
+  );
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].said_at_line, 0);
+});

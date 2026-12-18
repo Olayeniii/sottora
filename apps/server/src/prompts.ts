@@ -86,15 +86,24 @@ Only include promises actually stated by the company. Quotes must be verbatim fr
 export function emailMessages(req: EmailRequest): Msg[] {
   const escalateRule =
     req.kind === "escalate"
-      ? `\nThis is an escalation. State plainly which promise was not kept and by when it was due, ask for it to be completed within 5 working days, and ask for escalation to a supervisor if not. No threats, no legal claims.`
+      ? `\nThis is an escalation. State plainly which promise was not kept and by when it was due, ask for it to be completed within 5 working days, and ask for escalation to a supervisor if not. If no due date is given for the broken promise, say plainly that no specific date was agreed and ask them to confirm one; never invent a due date. No threats, no legal claims.`
+      : "";
+  const promiseList =
+    req.summary.promises.length > 0
+      ? `\nPromises to quote in the body, each with its locator:\n${req.summary.promises
+          .map(
+            (p) =>
+              `- "${p.quote}" (said by ${p.who ?? "the agent"}, transcript line ${p.said_at_line}${p.due_iso ? `; due ${p.due_iso}` : p.due_text ? `; due ${p.due_text}` : ""})`,
+          )
+          .join("\n")}`
       : "";
   const system = `Write a short email from the customer to ${req.company} confirming what was agreed on a call.
 Tone: ${req.tone} (polite = warm and clear; firm = courteous but direct, sets a deadline for reply).
-Use ONLY these facts: ${JSON.stringify(req.summary)}. Quote each promise with its time, e.g. (said by Mike at 14:29).
-Include the reference number in the subject. At most 140 words body. Sign with ${req.firstName ?? "[Your name]"}.${escalateRule}
+Use ONLY these facts: ${JSON.stringify(req.summary)}. Quote every promise listed below verbatim in the body, each with its locator (who said it, transcript line, due date when one is given). Never invent a date, amount or name that is not in these facts.${promiseList}
+Include the reference number in the subject. At most 140 words body, not counting the quoted promises. Sign with ${req.firstName ?? "[Your name]"}.${escalateRule}
 Return ONLY JSON: { "subject": string, "body": string }`;
   const broken = req.brokenPromise
-    ? `\n\nBroken promise: "${req.brokenPromise.text}" (quote: "${req.brokenPromise.quote}", due ${req.brokenPromise.dueISO ?? "the date agreed on the call"}).`
+    ? `\n\nBroken promise: "${req.brokenPromise.text}" (quote: "${req.brokenPromise.quote}", due ${req.brokenPromise.dueISO ?? "no specific date was agreed on the call"}).`
     : "";
   return [
     { role: "system", content: system },
