@@ -354,6 +354,10 @@ function draftNexus(draft: { subject: string; body: string }) {
   });
 }
 
+function countMatches(text: string, pattern: RegExp): number {
+  return (text.match(pattern) ?? []).length;
+}
+
 test("follow-up email carries the reference and every timestamped promise even when the draft omits them", async () => {
   const app = await buildServer(draftNexus({ subject: "Your refund", body: "Hello, confirming our call. Thank you." }));
   const res = await app.inject({
@@ -429,6 +433,155 @@ test("escalate email invents no due date when none was agreed", async () => {
   const body = res.json();
   assert.ok(/no specific completion date was agreed/i.test(body.body), "honest about the missing date");
   assert.ok(!body.body.includes("was due on"), "no invented due date");
+  await app.close();
+});
+
+test("escalate with a dueISO adds the due date, window and supervisor ask when the draft omits all three", async () => {
+  const draft = {
+    subject: "Refund still missing",
+    body: 'Hello, Mike said "The refund will be completed within 7 working days." but the refund has not arrived.',
+  };
+  assert.ok(!draft.body.includes("2026-12-29"), "draft omits the due date");
+  assert.ok(!/5 working days/i.test(draft.body), "draft omits the 5-working-day window");
+  assert.ok(!/supervisor/i.test(draft.body), "draft omits the supervisor ask");
+
+  const app = await buildServer(draftNexus(draft));
+  const res = await app.inject({
+    method: "POST",
+    url: "/api/email",
+    payload: {
+      kind: "escalate",
+      tone: "firm",
+      company: "Skyline Air",
+      summary: summaryWithPromises,
+      brokenPromise: {
+        text: "Refund of $240 to original card within 7 working days",
+        quote: "The refund will be completed within 7 working days.",
+        who: "Mike",
+        saidAt: Date.UTC(2026, 11, 17, 14, 29),
+        dueText: "within 7 working days",
+        dueISO: "2026-12-29",
+      },
+    },
+  });
+  assert.equal(res.statusCode, 200);
+  const body = res.json();
+  assert.ok(body.body.includes("2026-12-29"), "due date stated");
+  assert.ok(/was due on 2026-12-29/.test(body.body), "guard clause carries the due date");
+  assert.ok(/5 working days/i.test(body.body), "5-working-day window stated");
+  assert.ok(/supervisor/i.test(body.body), "supervisor escalation stated");
+  await app.close();
+});
+
+test("escalate with no due date asks for a reply date, keeps the asks and invents no date", async () => {
+  const summaryNoDueDates = {
+    ...summaryWithPromises,
+    promises: summaryWithPromises.promises.map((p) => ({ ...p, due_iso: null })),
+  };
+  const app = await buildServer(
+    draftNexus({ subject: "Confirmation email missing", body: "Hello, the confirmation email has not arrived." }),
+  );
+  const res = await app.inject({
+    method: "POST",
+    url: "/api/email",
+    payload: {
+      kind: "escalate",
+      tone: "firm",
+      company: "Skyline Air",
+      summary: summaryNoDueDates,
+      brokenPromise: {
+        text: "Confirmation email sent today",
+        quote: "I will send a confirmation email today.",
+        who: "Mike",
+        saidAt: Date.UTC(2026, 11, 17, 14, 31),
+        dueText: "today",
+        dueISO: null,
+      },
+    },
+  });
+  assert.equal(res.statusCode, 200);
+  const body = res.json();
+  assert.ok(/no specific completion date was agreed/i.test(body.body), "states no specific date was agreed");
+  assert.ok(/confirm the date by reply/i.test(body.body), "asks the customer to confirm by reply");
+  assert.ok(/5 working days/i.test(body.body), "5-working-day window stated");
+  assert.ok(/supervisor/i.test(body.body), "supervisor escalation stated");
+  assert.ok(!/was due on/i.test(body.body), "no invented due date clause");
+  assert.ok(!/\b\d{4}-\d{2}-\d{2}\b/.test(body.body), "no ISO date invented anywhere in the body");
+  assert.ok(!/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/.test(body.body), "no numeric date invented anywhere in the body");
+  await app.close();
+});
+
+test("escalate draft that already states the due date and window is not duplicated", async () => {
+  const draft = {
+    subject: "Refund still missing",
+    body: [
+      'Hello, Mike said "The refund will be completed within 7 working days." and "I will send a confirmation email today."',
+      "The refund was due on 2026-12-29.",
+      "Please complete it within 5 working days, or escalate this to a supervisor.",
+    ].join("\n\n"),
+  };
+  const app = await buildServer(draftNexus(draft));
+  const res = await app.inject({
+    method: "POST",
+    url: "/api/email",
+    payload: {
+      kind: "escalate",
+      tone: "firm",
+      company: "Skyline Air",
+      summary: summaryWithPromises,
+      brokenPromise: {
+        text: "Refund of $240 to original card within 7 working days",
+        quote: "The refund will be completed within 7 working days.",
+        who: "Mike",
+        saidAt: Date.UTC(2026, 11, 17, 14, 29),
+        dueText: "within 7 working days",
+        dueISO: "2026-12-29",
+      },
+    },
+  });
+  assert.equal(res.statusCode, 200);
+  const body = res.json();
+  assert.equal(countMatches(body.body, /2026-12-29/g), 1, "due date appears once");
+  assert.equal(countMatches(body.body, /5 working days/gi), 1, "window appears once");
+  assert.equal(countMatches(body.body, /supervisor/gi), 1, "supervisor ask appears once");
+  assert.equal(
+    countMatches(body.body, /please complete it within 5 working days, or escalate this to a supervisor/gi),
+    1,
+    "guard clause appears at most once",
+  );
+  assert.ok(!/has not been kept/i.test(body.body), "guard did not append a duplicate escalation clause");
+  await app.close();
+});
+
+test("escalate response meta carries lane, model, latencyMs and at", async () => {
+  const app = await buildServer(draftNexus({ subject: "Refund still missing", body: "Hello, the refund has not arrived." }));
+  const res = await app.inject({
+    method: "POST",
+    url: "/api/email",
+    payload: {
+      kind: "escalate",
+      tone: "firm",
+      company: "Skyline Air",
+      summary: summaryWithPromises,
+      brokenPromise: {
+        text: "Refund of $240 to original card within 7 working days",
+        quote: "The refund will be completed within 7 working days.",
+        who: "Mike",
+        saidAt: Date.UTC(2026, 11, 17, 14, 29),
+        dueText: "within 7 working days",
+        dueISO: "2026-12-29",
+      },
+    },
+  });
+  assert.equal(res.statusCode, 200);
+  const meta = res.json().meta;
+  assert.deepEqual(Object.keys(meta).sort(), ["at", "lane", "latencyMs", "model"]);
+  assert.equal(meta.lane, "escalate");
+  assert.equal(meta.model, "mock-open-model");
+  assert.equal(typeof meta.latencyMs, "number");
+  assert.ok(meta.latencyMs >= 0);
+  assert.equal(typeof meta.at, "number");
+  assert.ok(meta.at > 0);
   await app.close();
 });
 
