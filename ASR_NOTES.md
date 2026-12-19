@@ -76,10 +76,23 @@ JSON text messages carry segments:
 
 ## Live probe
 
-Pending deploy. Probe: stream generated speech ("The refund of two
-hundred and forty dollars will go back to your original card within
-seven working days…") through the deployed relay and record here: auth
-form that opened the socket, first interim latency, final transcript,
-and segment timing. The sandbox used for preparation blocks direct
-WebSocket egress, so the probe runs on the VPS right after deploy,
-before the phone test.
+Upstream probe (VPS container, Sat 19 Dec 2026 ~11:35 WAT, after deploy
+of main 2146367): the deployed relay registered (health asr up), but
+Fireworks streaming ASR returned 503 "no healthy upstream" on four
+attempts (raw key and Bearer auth). Service-side at Fireworks; a
+30-minute watch probes until recovery or Sun 20 Dec 12:00 Lagos. The
+labelled browser-speech fallback carries live transcription meanwhile.
+
+Phone test (Bona, Sat 19 Dec 2026, deployed app, iPhone):
+- Live mic source: Browser speech (not Fireworks); relay path not
+  exercised while upstream is down.
+- Transcript lines appeared quickly and matched what was spoken (no
+  stopwatch timing).
+- Tester's own lines were labelled Agent instead of You. Fix: the
+  coach prompt now states the microphone is held by the customer and
+  prefers "you" for ambiguous short lines; tap-to-flip remains.
+- Coach card: deepseek-v4p1-flash-1214-ultrafast, 1085 ms via Nexus
+  Auto.
+- Summary: 5 model calls, median 991 ms, open-weight only.
+- Not yet tested: agent audio from a second device, tap-to-flip,
+  airplane mode, Fireworks source.

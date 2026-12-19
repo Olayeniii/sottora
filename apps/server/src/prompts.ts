@@ -10,6 +10,7 @@ export function coachMessages(req: CoachRequest): Msg[] {
   const system = `You are Sottora, a quiet coach for a customer on a live customer-service call.
 The customer wants: ${req.goal} from ${req.company} (${req.category}).
 You see the latest transcript lines. Lines may be mislabeled; infer who is speaking from content.
+The microphone is held by the customer, close to their voice. A line where the speaker asks for help, describes their problem, gives their details, or answers the company's questions is "you". A line where the speaker greets on behalf of the company, offers help, states policy, or makes a commitment is "agent". When a short line could be either, prefer "you".
 
 Return ONLY JSON:
 {
