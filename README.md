@@ -54,7 +54,7 @@ end call ─POST /api/summary, /api/email────▶ same
 IndexedDB (cases, calls, promises, cards, routing log)
 ```
 
-The server holds the Fireworks key and relays audio because browsers cannot set an `Authorization` header on a WebSocket. The key never reaches the client. Full spec: [docs/SPEC.md](docs/SPEC.md).
+The server holds the Fireworks key and relays audio because browsers cannot set an `Authorization` header on a WebSocket. The key never reaches the client. The relay authenticates upstream with the raw key in the `Authorization` header (Bearer retry on 401); upstream message shapes and the normalized client events are documented in [ASR_NOTES.md](ASR_NOTES.md). Full spec: [docs/SPEC.md](docs/SPEC.md).
 
 ## Privacy
 

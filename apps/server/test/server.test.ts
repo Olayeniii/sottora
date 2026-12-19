@@ -9,11 +9,12 @@ import { mockNexusTransport } from "../scripts/mockNexus.js";
 
 const nexus = createNexusClient(mockNexusTransport());
 
-test("health reports nexus up and asr down before the relay lands", async () => {
+test("health reports nexus up and asr following relay configuration", async () => {
   const app = await buildServer(nexus);
   const res = await app.inject({ method: "GET", url: "/api/health" });
   assert.equal(res.statusCode, 200);
-  assert.deepEqual(res.json(), { ok: true, asr: "down", nexus: "up" });
+  const expectedAsr = process.env.FIREWORKS_API_KEY && process.env.ASR_WS_URL ? "up" : "down";
+  assert.deepEqual(res.json(), { ok: true, asr: expectedAsr, nexus: "up" });
   await app.close();
 });
 
