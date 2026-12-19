@@ -7,6 +7,7 @@ import Logo from "../components/Logo";
 import { Chip, ChipFilter } from "../components/Chip";
 import BottomNav from "../components/BottomNav";
 import { dueLabel } from "../lib/time";
+import { resetSampleData } from "../lib/sampleCall";
 
 const CATEGORIES: { key: Category; label: string }[] = [
   { key: "refund", label: "Refund" },
@@ -47,6 +48,9 @@ export default function Home() {
   );
 
   async function start(source: "live" | "sample") {
+    // A fresh sample replaces any earlier sample run, so Home and
+    // Cases never stack identical demo cases.
+    if (source === "sample") await resetSampleData();
     const caseId = newId();
     const callId = newId();
     const now = Date.now();
