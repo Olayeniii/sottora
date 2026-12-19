@@ -150,8 +150,21 @@ export class LivePipeline {
         ok: true,
       });
       if (line.speaker === "unknown" && res.speaker !== "unknown") {
-        line.speaker = res.speaker;
-        this.events.onSpeaker?.(line.id, res.speaker);
+        // Continuity guard: speech recognition splits one utterance
+        // across lines. A line that continues the previous line (close
+        // in time, previous line not sentence-final, or starts
+        // lowercase) keeps the previous speaker; the coach model alone
+        // flips mid-sentence too easily.
+        const idx = this.lines.findIndex((l) => l.id === line.id);
+        const prev = idx > 0 ? this.lines[idx - 1] : undefined;
+        const continues =
+          prev !== undefined &&
+          prev.speaker !== "unknown" &&
+          line.t - prev.t < 4000 &&
+          (!/[.?!]["']?\s*$/.test(prev.text.trim()) ||
+            /^[a-z]/.test(line.text.trim()));
+        line.speaker = continues ? prev.speaker : res.speaker;
+        this.events.onSpeaker?.(line.id, line.speaker);
       }
       if (res.card && !this.cards.some((c) => c.say === res.card!.say)) {
         const card: Card = {
