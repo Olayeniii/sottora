@@ -94,5 +94,19 @@ Phone test (Bona, Sat 19 Dec 2026, deployed app, iPhone):
 - Coach card: deepseek-v4p1-flash-1214-ultrafast, 1085 ms via Nexus
   Auto.
 - Summary: 5 model calls, median 991 ms, open-weight only.
-- Not yet tested: agent audio from a second device, tap-to-flip,
-  airplane mode, Fireworks source.
+
+Second phone round (Bona, Sat 19 Dec 2026, deployed app, iPhone):
+- Tap-to-flip: a line flipped to "You" and stayed flipped after a page
+  refresh.
+- Second device on speaker: the agent's words appeared in the transcript
+  and a promise was captured.
+- Airplane mode for a few seconds mid-call: the transcript kept its
+  lines and capture continued after reconnecting; no crash.
+- Transcription source for this round was not recorded; the first round
+  ran on Browser speech while the Fireworks upstream was returning 503.
+  The Fireworks source is still untested on a phone.
+- Routing screen after testing: 55 model calls, open-weight only. Coach
+  median 709 ms (p90 856 ms), deep 1218 ms (p90 2504 ms), summary 1599 ms
+  (p90 2487 ms), email 1883 ms (p90 1886 ms), escalate not yet exercised.
+  Served: deepseek-v4p1-flash-1214-ultrafast x46, glm-5p3-flash x4,
+  glm-5p3 x5.
