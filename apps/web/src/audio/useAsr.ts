@@ -68,6 +68,7 @@ export class AsrSession {
   private started = false;
   private stopping = false;
   private reconnects = 0;
+  private fellBack = false;
   private reconnectTimer: number | null = null;
 
   constructor(private options: UseAsrOptions) {}
@@ -139,8 +140,23 @@ export class AsrSession {
         if (parsed.asr === "up") {
           this.reconnects = 0;
           this.status("listening");
-        } else {
-          this.status("down", typeof parsed.note === "string" ? parsed.note : undefined);
+        } else if (!this.fellBack && !this.stopping) {
+          // Relay refused or upstream down (e.g. Fireworks 503): fall
+          // back to browser speech once instead of reconnect-looping.
+          this.fellBack = true;
+          this.socket?.close();
+          this.socket = null;
+          this.worklet?.disconnect();
+          this.worklet = null;
+          this.stream?.getTracks().forEach((track) => track.stop());
+          this.stream = null;
+          if (this.context && this.context.state !== "closed") void this.context.close();
+          this.context = null;
+          this.startBrowser();
+          this.status(
+            "listening",
+            "Transcription service is busy, using browser speech for this call.",
+          );
         }
         return;
       }
@@ -157,7 +173,7 @@ export class AsrSession {
       // the normalized transcript events above are what the UI consumes.
     };
     socket.onclose = () => {
-      if (this.stopping || !this.started) return;
+      if (this.stopping || !this.started || this.fellBack) return;
       if (this.reconnects < MAX_RECONNECTS) {
         this.reconnects += 1;
         this.status("reconnecting", "Reconnecting… your transcript so far is safe.");

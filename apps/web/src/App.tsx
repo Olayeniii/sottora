@@ -11,13 +11,13 @@ export default function App() {
   return (
     // Desktop (md+): sand backdrop frames an ivory phone column with a hairline
     // border and soft shadow. Mobile stays a flat ivory column with no frame.
-    <div className="min-h-dvh md:bg-sand md:py-8">
+    <div className="min-h-dvh lg:bg-sand lg:py-8">
       <div
         className="
           mx-auto max-w-[430px] bg-ivory min-h-dvh
-          md:min-h-0 md:h-[calc(100dvh-64px)] md:overflow-y-auto
-          md:rounded-[28px] md:border md:border-line
-          md:shadow-[0_24px_60px_-20px_rgba(33,26,43,0.25)]
+          lg:min-h-0 lg:h-[calc(100dvh-64px)] lg:overflow-y-auto
+          lg:rounded-[28px] lg:border lg:border-line
+          lg:shadow-[0_24px_60px_-20px_rgba(33,26,43,0.25)]
         "
       >
         <Routes>
