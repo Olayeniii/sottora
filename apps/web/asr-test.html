@@ -1,0 +1,23 @@
+<!doctype html>
+<meta charset="utf-8" /><meta name="viewport" content="width=device-width" />
+<title>ASR test</title>
+<body style="font-family:sans-serif;padding:16px">
+<button id="b" style="padding:12px">Browser speech</button>
+<button id="f" style="padding:12px">Fireworks</button>
+<button id="s" style="padding:12px">Stop</button>
+<p id="st">idle</p><pre id="out" style="white-space:pre-wrap"></pre>
+<script type="module">
+import { createAsr } from "/src/audio/asrClient.ts";
+const lines = new Map(); let asr;
+const out = document.getElementById("out"), st = document.getElementById("st");
+function go(source) {
+  asr?.stop(); lines.clear(); out.textContent = "";
+  asr = createAsr({
+    source,
+    onLine: (l) => { lines.set(l.id, (l.isFinal ? "✔ " : "… ") + l.text); out.textContent = [...lines.values()].join("\n"); },
+    onStatus: (s, m) => { st.textContent = s + (m ? ": " + m : ""); },
+  });
+  asr.start();
+}
+b.onclick = () => go("browser"); f.onclick = () => go("fireworks"); s.onclick = () => asr?.stop();
+</script>
