@@ -1,7 +1,7 @@
 SOTTORA — Every promise. On record.
 Live: https://sottora.iyforge.xyz · Try without a call: Home → "Try a sample call"
 Built for Fireworks Ultra-fast Buildathon · Indie · Open-weight models only
-Nexus in the product: 5 runtime lanes on model "auto" — see /routing for every call, served model and latency. Coach lane median latency on the deployed host: 770 ms (10 live calls, 2026-12-19; served by deepseek-v4p1-flash-1214-ultrafast).
+Nexus in the product: 5 runtime lanes on model "auto" — see /routing for every call, served model and latency. Coach lane median latency on the deployed host: 690 ms (36 live model calls in the sample replay, 2026-12-20; served by deepseek-v4p1-flash-1214-ultrafast and glm-5p3).
 
 ## Screenshots
 
@@ -20,7 +20,7 @@ Sample call uses a fictional company. No audio is stored.
 
 You open Sottora, type who you are calling and what you want ("Skyline Air — full refund of $240"), press **Start call helper**, and put the call on speaker.
 
-- Sottora transcribes the conversation live using Fireworks streaming Whisper.
+- Sottora transcribes the conversation live using Fireworks streaming Whisper. If the Fireworks streaming service is unavailable, it falls back to browser speech, labelled in the UI and the Routing log, so the call helper keeps working (Fireworks streaming returned 503 "no healthy upstream" during the build weekend; see ASR_NOTES.md).
 - Every new line goes to **Nexus Auto**, which returns a coaching card in well under a second.
 - When the agent commits to something, Sottora pins it as a **promise**, with the exact words, who said it, the time, and the due date.
 - When the call ends, you get a summary, a follow-up email that quotes their promises back with timestamps, and a reminder.
