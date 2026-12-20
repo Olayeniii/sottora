@@ -152,11 +152,12 @@ export class AsrSession {
           this.stream = null;
           if (this.context && this.context.state !== "closed") void this.context.close();
           this.context = null;
-          this.startBrowser();
-          this.status(
-            "listening",
-            "Transcription service is busy, using browser speech for this call.",
-          );
+          if (this.startBrowser()) {
+            this.status(
+              "listening",
+              "Transcription service is busy, using browser speech for this call.",
+            );
+          }
         }
         return;
       }
@@ -199,12 +200,12 @@ export class AsrSession {
     }
   }
 
-  private startBrowser() {
+  private startBrowser(): boolean {
     const Ctor = recognitionCtor();
     if (!Ctor) {
       this.started = false;
       this.status("error", "Browser speech is not available in this browser.");
-      return;
+      return false;
     }
     const recognition = new Ctor();
     recognition.continuous = true;
@@ -220,8 +221,21 @@ export class AsrSession {
       }
     };
     recognition.onerror = (event) => {
-      if (event.error === "not-allowed") {
+      // Surface fatal speech errors instead of sitting on "Listening…"
+      // forever; no-speech/aborted are transient and the onend restart
+      // loop below handles them.
+      if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+        this.started = false;
         this.status("error", "Microphone permission was denied.");
+      } else if (event.error === "audio-capture") {
+        this.started = false;
+        this.status("error", "The microphone could not start on this device.");
+      } else if (event.error === "network") {
+        this.started = false;
+        this.status(
+          "error",
+          "Browser speech lost its connection. Check your internet and try again.",
+        );
       }
     };
     recognition.onend = () => {
@@ -240,6 +254,7 @@ export class AsrSession {
     this.recognition = recognition;
     recognition.start();
     this.status("listening");
+    return true;
   }
 
   async stop(): Promise<void> {
