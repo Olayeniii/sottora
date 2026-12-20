@@ -214,12 +214,18 @@ export async function registerAsrRelay(app: FastifyInstance): Promise<boolean> {
       });
 
       ws.on("error", () => {
+        // Ignore stale sockets: the pre-retry socket terminated after a 401
+        // also emits "error", but it is no longer the current upstream.
+        if (ws !== upstream) return;
         if (!upstreamOpen && !clientClosed) {
           send({ type: "status", asr: "down", note: "Could not reach the transcription service" });
         }
       });
 
       ws.on("close", () => {
+        // Ignore stale sockets: the pre-retry socket terminated after a 401
+        // also emits "close", but it is no longer the current upstream.
+        if (ws !== upstream) return;
         upstreamOpen = false;
         if (!clientClosed) {
           cleanup();
