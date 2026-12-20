@@ -8,7 +8,7 @@
 
 [**Try it live →** sottora.iyforge.xyz](https://sottora.iyforge.xyz) · [Try without a call — "sample call"](https://sottora.iyforge.xyz) · [Build spec](docs/SPEC.md) · [Nexus build log](NEXUS_BUILD_LOG.md)
 
-![Fireworks Ultra-fast Buildathon](https://img.shields.io/badge/Fireworks-Ultra--fast%20Buildathon-F07855?style=flat-square) ![Track: Indie](https://img.shields.io/badge/Track-Indie-211A2B?style=flat-square) ![Nexus Auto](https://img.shields.io/badge/Nexus-Auto-211A2B?style=flat-square) ![Open-weight only](https://img.shields.io/badge/Open--weight-only%20%E2%9C%93-2F7A55?style=flat-square) ![Tests 41/41](https://img.shields.io/badge/tests-41%2F41-2F7A55?style=flat-square)
+![Fireworks Ultra-fast Buildathon](https://img.shields.io/badge/Fireworks-Ultra--fast%20Buildathon-F07855?style=flat-square) ![Track: Indie](https://img.shields.io/badge/Track-Indie-211A2B?style=flat-square) ![Nexus Auto](https://img.shields.io/badge/Nexus-Auto-211A2B?style=flat-square) ![Open-weight only](https://img.shields.io/badge/Open--weight-only%20%E2%9C%93-2F7A55?style=flat-square) ![Tests 46/46](https://img.shields.io/badge/tests-46%2F46-2F7A55?style=flat-square)
 
 </div>
 
@@ -42,7 +42,7 @@ Desktop frames the phone column on a sand backdrop with a hairline border + soft
 | **Nexus use** | Nexus is in the **product's live loop**, not just the build. **5 runtime lanes** (coach, deep, summary, email, escalate) all call `model: "auto"`. Every card shows the **served model and measured latency**. The `/routing` screen lists every call so judges can verify. Speed *is* the product: a coaching tip only helps if it lands before the agent's next sentence. |
 | **Originality** | The customer-side copilot. Vendors build these for the company's agent; Sottora builds it for *you*. The **promise ledger** — timestamped verbatim quotes you can quote back — is the hook. |
 | **Ambition** | Live audio → streaming ASR → per-line model calls → structured promise extraction → summary → draftable email → reminders → escalation. A complete loop end-to-end in 6 days. |
-| **Works end-to-end** | Live at [sottora.iyforge.xyz](https://sottora.iyforge.xyz) over HTTPS. Real mic + real ASR + real Nexus. A clearly labelled **Sample call replay** so judges can try it without a phone call. **41/41 tests**, typecheck clean, production build green. |
+| **Works end-to-end** | Live at [sottora.iyforge.xyz](https://sottora.iyforge.xyz) over HTTPS. Real mic + live transcription + real Nexus. A clearly labelled **Sample call replay** so judges can try it without a phone call. **46/46 tests**, typecheck clean, production build green. |
 
 ---
 
@@ -126,7 +126,7 @@ Useful one-shots:
 pnpm prove:nexus                                     # one real Nexus Auto call
 pnpm replay:sample                                   # live sample replay
 pnpm --filter @sottora/server replay:sample --mock   # offline pipeline check
-pnpm test                                            # 41/41 server tests
+pnpm test                                            # 46/46 server tests
 pnpm typecheck                                       # server + web
 ```
 
